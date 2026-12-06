@@ -2132,6 +2132,21 @@
         }
       ]
     },
+    "app/tools/yutai-expiry/VoucherSaleForm.tsx": {
+      "transitions": [
+        "R37"
+      ],
+      "sites": [
+        {
+          "kind": "client-request",
+          "signature": "fetch(\"/api/yutai/voucher-sale\", {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({ request: sale, confirmation }),\n    cache: \"no-store\",\n    signal: AbortSignal.timeout(15000),\n})"
+        },
+        {
+          "kind": "form-submit",
+          "signature": "onSubmit={previewSale}"
+        }
+      ]
+    },
     "app/tools/yutai-expiry/scan-poc/page.tsx": {
       "transitions": [
         "R38"
