@@ -1048,6 +1048,19 @@
       "coverage": "partial"
     },
     {
+      "id": "D05",
+      "from": "`/tools/yutai-expiry`の「履歴」",
+      "to": "同画面の「記録済み操作」および続きのページ",
+      "details": [
+        "本人のSupabaseセッションで直近365日（JST）を各25件ずつ取得。既存履歴からの切替と次ページでRPC各1回。URLは維持。",
+        "待機と空を区別。通信は10秒で打切り。ページ取得失敗は同じカーソルで再試行し、取得済みの行は保持。表示変更と所有者変更で取消。"
+      ],
+      "tests": [
+        "tests/ui-smoke/yutai-recorded-operations.spec.ts#recorded operations retry, show signed values, and paginate without replacing V1 history"
+      ],
+      "coverage": "partial"
+    },
+    {
       "id": "L01",
       "from": "決算の市場/月/日、既取得表/graph、mapの表示方式、各ツールのlocalタブ",
       "to": "同routeの表示状態",
