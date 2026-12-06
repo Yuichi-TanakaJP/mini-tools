@@ -2,34 +2,43 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import {
+  clearPendingVoucherSale, keepPendingVoucherSale, readPendingVoucherSale,
+  type VoucherSale, type VoucherSalePreview,
+} from "@/lib/yutai/voucher-sale-draft";
 import styles from "./RewardLedgerV2Panel.module.css";
 
-type Sale = {
-  request_id: string;
-  reward_id: string;
-  expected_reward_revision: number;
-  expected_account_revision: number;
-  quantity: number;
-  proceeds_yen: number;
-  fee_yen?: number;
-  buyer: string;
-  occurred_on: string;
-};
-
-type Preview = { sale: Sale; confirmation: string; remaining?: number };
-
 export function VoucherSaleForm({
-  rewardId, rewardRevision, accountRevision, available, busy, reload,
+  ownerId, rewardId, rewardRevision, accountRevision, available, busy, reload,
 }: {
-  rewardId: string; rewardRevision: number; accountRevision: number; available: number;
+  ownerId: string; rewardId: string; rewardRevision: number; accountRevision: number; available: number;
   busy: boolean; reload: () => Promise<boolean>;
 }) {
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [restored] = useState(() => {
+    try { return readPendingVoucherSale(window.sessionStorage, ownerId, rewardId); }
+    catch { return null; }
+  });
+  const [preview, setPreview] = useState<VoucherSalePreview | null>(restored);
   const [pending, setPending] = useState<"preview" | "confirm" | null>(null);
-  const [uncertain, setUncertain] = useState(false);
-  const [message, setMessage] = useState("");
+  const [uncertain, setUncertain] = useState(Boolean(restored));
+  const [message, setMessage] = useState(restored ? "確定結果を同じ内容で再確認してください。" : "");
 
-  async function send(sale: Sale, confirmation?: string) {
+  function clearStored(sale: VoucherSale) {
+    try { clearPendingVoucherSale(window.sessionStorage, ownerId, sale); }
+    catch { /* A retained draft can always use the original request again. */ }
+  }
+
+  async function send(sale: VoucherSale, confirmation?: string) {
+    if (confirmation) {
+      try {
+        keepPendingVoucherSale(window.sessionStorage, ownerId, {
+          sale, confirmation, remaining: preview?.remaining,
+        });
+      } catch {
+        setMessage("再確認用の情報を保存できないため、売却を確定できません。");
+        return;
+      }
+    }
     setPending(confirmation ? "confirm" : "preview");
     setMessage("");
     try {
@@ -50,10 +59,16 @@ export function VoucherSaleForm({
         setUncertain(false);
         setMessage("売却を記録しました。残高を取得しています。");
         const loaded = await reload().catch(() => false);
+        if (loaded) clearStored(sale);
         setMessage(loaded ? "売却を記録しました。" : "売却は記録済みです。残高を再読み込みしてください。");
         return;
       }
+      if (data.status === "invalid_confirmation" && uncertain) {
+        setMessage("以前の確認値で結果を取得できませんでした。記録済み操作で売却実績を照合してください。");
+        return;
+      }
       if (data.status === "confirmation_expired" || data.status === "conflict" || data.status === "invalid_confirmation") {
+        clearStored(sale);
         setPreview(null);
         setUncertain(false);
         if (data.status === "conflict") await reload().catch(() => false);
@@ -61,6 +76,7 @@ export function VoucherSaleForm({
         return;
       }
       if (data.status === "not_found") {
+        clearStored(sale);
         setPreview(null);
         setUncertain(false);
         await reload().catch(() => false);
@@ -68,12 +84,14 @@ export function VoucherSaleForm({
         return;
       }
       if (data.status === "insufficient_balance" || data.status === "invalid_input") {
+        clearStored(sale);
         setPreview(null);
         setUncertain(false);
         setMessage("入力内容を確認してください。数量は利用可能な残高を超えられません。");
         return;
       }
       if (response.status === 401 || response.status === 403 || data.status === "unavailable") {
+        if (confirmation) setUncertain(true);
         setMessage("売却記録を利用できません。接続状態を確認してください。");
         return;
       }
@@ -105,7 +123,9 @@ export function VoucherSaleForm({
     });
   }
 
-  return <details>
+  if (available < 1 && !preview && !message) return null;
+
+  return <details open={restored ? true : undefined}>
     <summary>売却を記録</summary>
     <form onSubmit={previewSale}>
       <fieldset className={styles.inline} disabled={busy || pending !== null || preview !== null || available < 1}>
