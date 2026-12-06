@@ -88,7 +88,9 @@ function OperationsList({ client, owner }: { client: Client; owner: string }) {
                 {item.fee_yen !== null && <p>手数料 {formatRewardAmount(item.fee_yen, "yen")}</p>}
               </div>
               <div className={styles.value}>
-                {item.native_delta === null ? "増減の記録なし" : formatRewardAmount(item.native_delta, item.native_unit, true)}
+                {item.native_delta === null
+                  ? "増減の記録なし"
+                  : formatRewardAmount(item.native_delta, item.native_unit, true, item.benefit_kind)}
               </div>
             </li>
           ))}

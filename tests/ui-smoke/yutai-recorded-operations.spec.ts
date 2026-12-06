@@ -31,7 +31,8 @@ test("recorded operations retry, show signed values, and paginate without replac
         outcome: "found", coverage: "recorded_ledger_events_and_entitlement_usage", next_before: older ? null : cursor,
         items: [{ event_id: older ? nextId : eventId, operation_id: null, kind: older ? "receive" : "sell",
           business_date_jst: "2026-12-06", reward_title: "合成優待券", stock_code: "130A", year_month: "2026-09",
-          native_unit: "count", native_delta: older ? "2" : "-1.00", sale_proceeds_yen: older ? null : "3800",
+          native_unit: "count", benefit_kind: older ? "goods" : "voucher",
+          native_delta: older ? "2" : "-1.00", sale_proceeds_yen: older ? null : "3800",
           fee_yen: older ? null : "0", actual_usage_value_yen: null, reversed_by_operation_id: null }],
       } });
     }
@@ -52,7 +53,7 @@ test("recorded operations retry, show signed values, and paginate without replac
   await expect(page.getByText("操作履歴を取得できませんでした。")).toBeVisible();
   await expect(page.getByText("−1枚")).toBeVisible();
   await page.getByRole("button", { name: "再読み込み" }).click();
-  await expect(page.getByText("+2枚")).toBeVisible();
+  await expect(page.getByText("+2個")).toBeVisible();
   await expect(page.getByText("−1枚")).toBeVisible();
   expect(requests.map(request => request.p_before)).toEqual([null, null, cursor, cursor]);
   expect(requests.every(request => request.p_owner === owner)).toBe(true);

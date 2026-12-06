@@ -5,7 +5,7 @@ const eventId = "00000000-0000-4000-8000-000000000002";
 const row = {
   event_id: eventId, operation_id: null, kind: "sell",
   business_date_jst: "2026-12-06", reward_title: "優待券",
-  stock_code: "130A", year_month: "2026-09", native_unit: "count", native_delta: "-1.00",
+  stock_code: "130A", year_month: "2026-09", native_unit: "count", benefit_kind: "voucher", native_delta: "-1.00",
   actual_usage_value_yen: null, sale_proceeds_yen: "3800", fee_yen: "0", reversed_by_operation_id: null,
 };
 const response = {
@@ -16,7 +16,10 @@ const response = {
 describe("recorded reward operation history", () => {
   it("retains explicit zero, exact signed decimal text and the cursor", () => {
     expect(parseRewardOperations(response)).toEqual({ items: [row], nextBefore: `e:${eventId}` });
-    expect(formatRewardAmount(row.native_delta, "count", true)).toBe("−1枚");
+    expect(formatRewardAmount(row.native_delta, "count", true, "voucher")).toBe("−1枚");
+    expect(formatRewardAmount("2", "count", true, "goods")).toBe("+2個");
+    const legacy = { ...row, benefit_kind: undefined };
+    expect(parseRewardOperations({ ...response, items: [legacy] }).items[0].benefit_kind).toBeNull();
     expect(formatRewardAmount("1234.125", "point", true)).toBe("+1,234.125 pt");
     expect(formatRewardAmount("9007199254740993.00", "yen")).toBe("9,007,199,254,740,993円");
     expect(formatRewardAmount("0.00", "yen", true)).toBe("0円");

@@ -7,6 +7,7 @@ type Operation = {
   stock_code: string | null;
   year_month: string | null;
   native_unit: string | null;
+  benefit_kind: string | null;
   native_delta: string | null;
   actual_usage_value_yen: string | null;
   sale_proceeds_yen: string | null;
@@ -60,6 +61,7 @@ export function parseRewardOperations(value: unknown): RewardOperationsPage {
         stock_code: nullable(row.stock_code),
         year_month: nullable(row.year_month),
         native_unit: nullable(row.native_unit),
+        benefit_kind: nullable(row.benefit_kind ?? null),
         native_delta: nullable(row.native_delta, decimalPattern),
         actual_usage_value_yen: nullable(row.actual_usage_value_yen, decimalPattern),
         sale_proceeds_yen: nullable(row.sale_proceeds_yen, decimalPattern),
@@ -76,13 +78,13 @@ export function recentRewardOperationsRange(now = new Date()) {
   return { start: date(todayInJapan - 364 * dayMilliseconds), end: date(todayInJapan) };
 }
 
-export function formatRewardAmount(value: string, unit: string | null, signed = false) {
+export function formatRewardAmount(value: string, unit: string | null, signed = false, benefitKind: string | null = null) {
   const negative = value.startsWith("-");
   const [whole, fraction] = (negative ? value.slice(1) : value).split(".");
   const decimals = fraction?.replace(/0+$/, "");
   const digits = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (decimals ? `.${decimals}` : "");
   const sign = negative ? "−" : signed && /[1-9]/.test(value) ? "+" : "";
-  const suffix = unit === "yen" ? "円" : unit === "count" ? "枚"
+  const suffix = unit === "yen" ? "円" : unit === "count" ? (benefitKind === "voucher" ? "枚" : "個")
     : unit === "point" ? " pt" : unit ? ` ${unit}` : "";
   return sign + digits + suffix;
 }
