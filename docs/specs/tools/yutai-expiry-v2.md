@@ -94,6 +94,8 @@ MiniToolsはschema_version=2、UUID request_id、occurred_at、expected_revision
 
 履歴タブの利用実績はv2 Repositoryから保存する。保存結果が不明な場合は新しい要求を送らず、同じrequest_idとoccurred_atで再確認する。保存後はv2台帳と履歴一覧を再取得し、ページ全体は再読み込みしない。
 
+履歴タブの「記録済み操作」は、本人のSupabaseセッションでStock Notesの `stock_notes_list_yutai_reward_operations` を呼び出し、直近365日（日本時間）の台帳イベントとロット外の利用実績を25件ずつ表示する。増減はロットの数量と単位を使用し、売却額・利用実績・手数料は別行に表示する。確認済みの0円は表示し、記録がない金額は空欄とする。既存の「優待の履歴」と優待別の絞り込みはV1を使用する。
+
 `link_legacy_reward` は残高型legacyをAccountへ所属させる。
 `link_legacy_entitlement` は割引・サービス・選択型などのlegacyを **AccountなしEntitlement** へ所属させる。どちらもlegacy Rewardの残高・期限・event historyを移行操作だけで変更しない。
 

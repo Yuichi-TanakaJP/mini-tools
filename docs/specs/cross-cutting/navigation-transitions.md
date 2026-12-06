@@ -171,6 +171,7 @@ query変更は新たな39ページとして数えないが、操作単位のpend
 | D02 | `/tools/econ-calendar`週/月 | 同画面の別週/月 | cacheあり0、なければ対象週数のJSON | C2。必要週だけ取得、古いrequest採用を抑制 |
 | D03 | `/premium/company-network`グループ/企業 | 同画面の別scope | scope cacheあり0、なければ内部JSON API | C2。旧scopeに更新中表示、新scope取得後に確定 |
 | D04 | `/tools/disclosure-radar`の期間/対象 | 同画面の別条件 | 取得済みのlocal絞込0、未取得日ならJSON追加 | C2またはL0を実際の処理で分ける |
+| D05 | `/tools/yutai-expiry`の「履歴」 | 同画面の「記録済み操作」および続きのページ | 本人のSupabaseセッションで直近365日（JST）を各25件ずつ取得。既存履歴からの切替と次ページでRPC各1回。URLは維持。 | 待機と空を区別。通信は10秒で打切り。ページ取得失敗は同じカーソルで再試行し、取得済みの行は保持。表示変更と所有者変更で取消。 |
 | L01 | 決算の市場/月/日、既取得表/graph、mapの表示方式、各ツールのlocalタブ | 同routeの表示状態 | 0 bytes、0 request（追加データ不要の場合） | L0。ネットワークspinnerは出さない |
 | X01 | `/account`のreset依頼 | メールの`/account/reset-password`→復帰先 | 認証メール/更新は操作。移動部分はTo profile | 認証の送信状態と移動中を分ける。自動再送なし |
 | X02 | local/DB toolsの認証案内a/reload | `/account`または同route再読込 | document GET。RSC遷移の予算と分ける | 意図を確認してLink化、必要な全画面reloadは維持 |

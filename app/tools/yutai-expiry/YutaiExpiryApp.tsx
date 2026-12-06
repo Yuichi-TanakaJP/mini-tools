@@ -5,11 +5,13 @@ import type { YutaiBenefitSummaryItem } from "../../../lib/yutai/benefit-summary
 import YutaiExpiryDailyView from "./YutaiExpiryDailyView";
 import YutaiBenefitListView from "./YutaiBenefitListView";
 import YutaiHistoryView, { type YutaiHistoryFocus } from "./YutaiHistoryView";
+import YutaiRecordedOperations from "./YutaiRecordedOperations";
 import YutaiEntitlementUsagePanel from "./YutaiEntitlementUsagePanel";
 import YutaiValuePerformanceView from "./YutaiValuePerformanceView";
 import { RewardLedgerV2Workspace } from "./RewardLedgerV2Workspace";
 import DatabaseRewardsGate from "./DatabaseRewardsGate";
 import styles from "./YutaiExpiryApp.module.css";
+import historyStyles from "./YutaiHistoryView.module.css";
 
 type View = "deadline" | "benefits" | "history" | "performance" | "management";
 
@@ -17,7 +19,9 @@ export default function YutaiExpiryApp({ scanEnabled = false }: { scanEnabled?: 
   const [view, setView] = useState<View>("deadline");
   const [historyFocus,setHistoryFocus] = useState<YutaiHistoryFocus|null>(null);
   const [historyRefreshVersion,setHistoryRefreshVersion] = useState(0);
+  const [showRecordedOperations, setShowRecordedOperations] = useState(false);
   const openHistory = (item:YutaiBenefitSummaryItem) => {
+    setShowRecordedOperations(false);
     setHistoryFocus({title:item.title,benefitKey:item.group_key});
     setView("history");
   };
@@ -41,7 +45,22 @@ export default function YutaiExpiryApp({ scanEnabled = false }: { scanEnabled?: 
       <div className={styles.content}>
         {view === "deadline" && <YutaiExpiryDailyView onManage={() => setView("management")} />}
         {view === "benefits" && <YutaiBenefitListView onOpenHistory={openHistory} />}
-        {view === "history" && <><YutaiHistoryView focus={historyFocus} onClearFocus={()=>setHistoryFocus(null)} refreshVersion={historyRefreshVersion} />{!historyFocus&&<YutaiEntitlementUsagePanel onSaved={()=>setHistoryRefreshVersion(value=>value+1)} />}</>}
+        {view === "history" && (
+          <>
+            {!historyFocus && (
+              <div className={historyStyles.filters} role="group" aria-label="履歴の表示">
+                <button type="button" aria-pressed={!showRecordedOperations} onClick={() => setShowRecordedOperations(false)}>優待の履歴</button>
+                <button type="button" aria-pressed={showRecordedOperations} onClick={() => setShowRecordedOperations(true)}>記録済み操作</button>
+              </div>
+            )}
+            {showRecordedOperations ? <YutaiRecordedOperations /> : (
+              <>
+                <YutaiHistoryView focus={historyFocus} onClearFocus={() => setHistoryFocus(null)} refreshVersion={historyRefreshVersion} />
+                {!historyFocus && <YutaiEntitlementUsagePanel onSaved={() => setHistoryRefreshVersion(value => value + 1)} />}
+              </>
+            )}
+          </>
+        )}
         {view === "performance" && <YutaiValuePerformanceView />}
         {view === "management" && (
           <section className={styles.management}>
