@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Command, CommandReceipt, Reward, Workspace } from "../../lib/yutai/contracts";
+import type { RewardLedgerV2 } from "../../lib/yutai/reward-v2-contracts";
 const date = "2026-09-10T00:00:00Z";
 const owner = "00000000-0000-4000-8000-000000000001";
 
@@ -314,4 +315,104 @@ test("rewards signed out never reads legacy private data", async ({ page }) => {
   await page.goto("/tools/yutai-expiry");
   await expect(page.getByText("Supabaseへのログインが必要です。")).toBeVisible();
   await expect(page.getByRole("button", { name: "優待を追加", exact: true })).toHaveCount(0);
+});
+
+test("voucher sale previews, recovers the same request after navigation, and shows a zero balance", async ({ page, context, baseURL }) => {
+  const rewardId = "00000000-0000-4000-8000-000000000009";
+  const token = [Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
+    Buffer.from(JSON.stringify({ sub: owner, exp: 4_000_000_000, role: "authenticated" })).toString("base64url"),
+    "synthetic"].join(".");
+  const session = { access_token: token, refresh_token: "synthetic", expires_at: 4_000_000_000, expires_in: 3600,
+    token_type: "bearer", user: { id: owner, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} } };
+  await context.addCookies([{ name: "sb-yutai-test-auth-token",
+    value: `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`, url: baseURL }]);
+  await page.route("**/api/sync**", route => route.fulfill({ json: { items: [] } }));
+
+  const requests: Array<{ request: Record<string, unknown>; confirmation?: string }> = [];
+  let remaining = 1;
+  let mutations = 0;
+  function ledger(): RewardLedgerV2 {
+    return {
+      schema_version: 2, as_of: date, today: "2026-09-10",
+      counts: { accounts: 1, entitlements: 0, unassigned_rewards: 0 }, entitlements: [], unassigned_rewards: [],
+      accounts: [{ id: "fixture-account", account_key: "fixture-voucher", title: "合成券口座", benefit_kind: "voucher",
+        native_unit: "count", expiry_policy: "fixed_per_grant", rolling_expiry_days: null, rolling_expiry_months: null,
+        allocation_policy: "fifo", status: "active", recorded_balance_native: remaining, available_balance_native: remaining,
+        expired_unprocessed_native: 0, nearest_expiry: null, rolling_expires_on: null,
+        opening_balance_native: 0, tracked_granted_native: 1, tracked_consumed_native: 0, tracked_expired_native: 0,
+        unclassified_adjustment_native: 0, unclassified_increase_native: 0, unclassified_decrease_native: 0,
+        coverage_state: "native_complete", revision: remaining ? 7 : 8,
+        lots: [{ id: rewardId, entitlement_id: "fixture-entitlement", profile_id: null, cycle_id: null,
+          title: "合成売却ロット", company: "合成会社", granted_at: date, expires_on: null, track_mode: "count",
+          initial_value: 1, remaining_value: remaining, unit_yen: 1000, coverage_state: "native_complete",
+          archived_at: null, revision: remaining ? 3 : 4 }],
+      }],
+    };
+  }
+  const workspace: Workspace = {
+    schema_version: 1, selected_month: 9, as_of: date,
+    counts: { profiles: 0, month_states: 0, cycles: 0, tags: 0, profile_tags: 0, rewards: 0,
+      reward_events: 0, selections: 0, effective_selections: 0 },
+    profiles: [], month_states: [], cycles: [], tags: [], profile_tags: [], rewards: [],
+    reward_events: [], selections: [], effective_selections: [],
+  };
+  await page.route("https://yutai-test.supabase.co/**", route => {
+    const url = route.request().url();
+    if (url.includes("/auth/")) return route.fulfill({ json: session.user });
+    if (url.endsWith("stock_notes_get_yutai_reward_ledger_v2")) return route.fulfill({ json: ledger() });
+    if (url.endsWith("stock_notes_get_yutai_workspace")) return route.fulfill({ json: workspace });
+    return route.fulfill({ status: 400, json: { message: "unexpected synthetic RPC" } });
+  });
+  await page.route("**/api/yutai/voucher-sale", route => {
+    const request = route.request().postDataJSON();
+    requests.push(request);
+    if (!request.confirmation) {
+      return route.fulfill({ json: { outcome: "confirmation_required", confirmation: "synthetic-confirmation",
+        before: { remaining_quantity: 1 }, after: { remaining_quantity: 0 } } });
+    }
+    if (mutations === 0) {
+      mutations++;
+      remaining = 0;
+      return route.abort("failed");
+    }
+    return route.fulfill({ json: { outcome: "saved", operation_id: "synthetic-operation", replayed: true } });
+  });
+
+  async function openLot() {
+    await page.getByRole("tab", { name: "管理", exact: true }).click();
+    await page.getByText("高度な編集・履歴管理", { exact: true }).click();
+    await page.getByText("Grant Lot (1)", { exact: true }).click();
+    await expect(page.getByText("合成売却ロット", { exact: true })).toBeVisible();
+  }
+
+  await page.goto("/tools/yutai-expiry");
+  await openLot();
+  await page.getByText("売却を記録", { exact: true }).click();
+  await page.getByLabel("枚数", { exact: true }).fill("1");
+  await page.getByLabel("売却額（円）", { exact: true }).fill("900");
+  await page.getByLabel("手数料（円・任意）", { exact: true }).fill("0");
+  await page.getByLabel("売却先", { exact: true }).fill("合成売却先");
+  await page.getByLabel("売却日", { exact: true }).fill("2026-09-10");
+  await page.getByRole("button", { name: "プレビュー", exact: true }).click();
+  await expect(page.getByText("確定後の残り 0枚")).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(requests[0].confirmation).toBeUndefined();
+  expect(requests[0].request).toMatchObject({ reward_id: rewardId, expected_reward_revision: 3,
+    expected_account_revision: 7, quantity: 1, proceeds_yen: 900, fee_yen: 0 });
+  expect(mutations).toBe(0);
+
+  await page.getByRole("button", { name: "売却を確定", exact: true }).click();
+  await expect(page.getByText("売却の確定結果を確認できません。同じ内容で再確認してください。")).toBeVisible();
+  await page.getByRole("tab", { name: "期限", exact: true }).click();
+  await openLot();
+  const retry = page.getByRole("button", { name: "同じ内容で確定結果を再確認" });
+  await expect(retry).toBeVisible();
+  expect(requests).toHaveLength(2);
+  await retry.click();
+  await expect(page.getByText("売却を記録しました。", { exact: true })).toBeVisible();
+  await expect(page.getByText("残 0 count", { exact: false })).toBeVisible();
+  expect(requests).toHaveLength(3);
+  expect(requests[1]).toEqual({ request: requests[0].request, confirmation: "synthetic-confirmation" });
+  expect(requests[2]).toEqual(requests[1]);
+  expect(mutations).toBe(1);
 });

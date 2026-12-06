@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useYutaiRewardLedgerV2 } from "../../../lib/yutai/reward-v2-browser";
 import type { RewardV2Account, RewardV2BenefitKind, RewardV2Coverage, RewardV2Entitlement, RewardV2ExpiryPolicy } from "../../../lib/yutai/reward-v2-contracts";
+import { VoucherSaleForm } from "./VoucherSaleForm";
 import styles from "./RewardLedgerV2Panel.module.css";
 
 function localDate() {
@@ -76,7 +77,8 @@ export function RewardLedgerV2Panel() {
     await repository.save({ command_type:"link_legacy_entitlement", target:{id:rewardId}, payload:{entitlement_id:entitlementId}, expected_revision:revision, note:"MiniTools: legacy RewardをAccountなしEntitlementへ非破壊紐付け" });
   }
 
-  if (state.status === "signed_out" || !state.ownerId) return null;
+  const ownerId = state.ownerId;
+  if (state.status === "signed_out" || !ownerId) return null;
   return <section className={styles.panel} aria-labelledby="reward-v2-title">
     <div className={styles.header}>
       <div><h3 id="reward-v2-title">高度な残高・期限管理 v2</h3><p>Account合計と期限別Lot、申込・利用期限を分けて管理します。旧期限帳データは自動変換しません。</p></div>
@@ -106,14 +108,14 @@ export function RewardLedgerV2Panel() {
     </form>
 
     {ledger && <>
-      <div className={styles.grid}>{ledger.accounts.map(account => <AccountCard key={account.id} account={account} repository={repository} busy={busy} today={today} />)}</div>
+      <div className={styles.grid}>{ledger.accounts.map(account => <AccountCard key={`${ownerId}:${account.id}`} ownerId={ownerId} account={account} repository={repository} busy={busy} today={today} />)}</div>
       {ledger.entitlements.length>0 && <div className={styles.section}><h4>権利・申込期限</h4><div className={styles.grid}>{ledger.entitlements.map(e=><EntitlementCard key={e.id} entitlement={e} repository={repository} busy={busy} />)}</div></div>}
       {ledger.unassigned_rewards.length>0 && <div className={styles.section}><h4>未割当Reward（旧データ）</h4><p className={styles.muted}>残高・履歴は変更せず、残高型はAccountへ、割引・サービス・選択型などはAccountなしEntitlementへ所属だけを追加できます。過去の取得履歴や単位は推測しません。</p><div className={styles.legacyList}>{ledger.unassigned_rewards.map(r=><div className={styles.card} key={r.id}><strong>{r.title}</strong> <span className={styles.muted}>{r.company}</span><div className={styles.muted}>現在 {valueText(r.remaining_value,r.track_mode === "amount" ? "yen" : "count")} / 期限 {r.expires_on ?? "なし"} / {coverageLabel(r.coverage_state)}</div>{ledger.accounts.length>0 && <div className={styles.inline}><label>Account<select value={linkTargets[r.id] ?? ""} onChange={e=>setLinkTargets(v=>({...v,[r.id]:e.target.value}))}><option value="">選択</option>{ledger.accounts.map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label><button type="button" disabled={busy || !linkTargets[r.id]} onClick={()=>void linkLegacy(r.id,r.revision,r.coverage_state)}>Accountへ紐付け</button></div>}{standaloneEntitlements.length>0 && <div className={styles.inline}><label>Accountなし権利<select value={entitlementTargets[r.id] ?? ""} onChange={e=>setEntitlementTargets(v=>({...v,[r.id]:e.target.value}))}><option value="">選択</option>{standaloneEntitlements.map(e=><option key={e.id} value={e.id}>{e.benefit_kind} / {e.status}{e.memo ? ` / ${e.memo.slice(0,28)}` : ""}</option>)}</select></label><button type="button" disabled={busy || !entitlementTargets[r.id]} onClick={()=>void linkLegacyEntitlement(r.id,r.revision)}>権利へ紐付け</button></div>}</div>)}</div></div>}
     </>}
   </section>;
 }
 
-function AccountCard({account,repository,busy,today}:{account:RewardV2Account;repository:ReturnType<typeof useYutaiRewardLedgerV2>["repository"];busy:boolean;today:string}) {
+function AccountCard({ownerId,account,repository,busy,today}:{ownerId:string;account:RewardV2Account;repository:ReturnType<typeof useYutaiRewardLedgerV2>["repository"];busy:boolean;today:string}) {
   const [consume,setConsume] = useState("");
   const [grantValue,setGrantValue] = useState("");
   const [grantTitle,setGrantTitle] = useState("");
@@ -137,17 +139,29 @@ function AccountCard({account,repository,busy,today}:{account:RewardV2Account;re
     <div className={styles.muted}>次回期限: {account.nearest_expiry ?? "なし"}{rollingAnchorLabel ? `（${rollingAnchorLabel}${rollingDuration}）` : ""}</div>
     {account.expired_unprocessed_native>0 && <div className={styles.warning}>期限切れ未処理: {valueText(account.expired_unprocessed_native,account.native_unit)}{rollingAnchorLabel && <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>void expireAccount()}>失効を確定</button></div>}</div>}
     {account.allocation_policy!=="manual" && account.allocation_policy!=="not_applicable" && <form className={styles.inline} onSubmit={consumeAccount}><label>使った量<input type="number" min="0" step={account.native_unit==="yen"?"0.01":"1"} value={consume} onChange={e=>setConsume(e.target.value)} /></label><button disabled={busy || !consume}>Accountから使用</button></form>}
-    <details><summary>Grant Lot ({account.lots.length})</summary><ul className={styles.lots}>{account.lots.map(lot=><LotRow key={lot.id} lot={lot} account={account} repository={repository} busy={busy} today={today} />)}</ul></details>
+    <details><summary>Grant Lot ({account.lots.length})</summary><ul className={styles.lots}>{account.lots.map(lot=><LotRow key={lot.id} ownerId={ownerId} lot={lot} account={account} repository={repository} busy={busy} today={today} />)}</ul></details>
     <details><summary>新しい付与を追加</summary><form className={styles.form} onSubmit={addGrant}><label>名称<input value={grantTitle} onChange={e=>setGrantTitle(e.target.value)} placeholder="例: 2026年9月付与" /></label><div className={styles.inline}><label>付与量<input type="number" min="0" step={account.native_unit==="yen"?"0.01":"1"} value={grantValue} onChange={e=>setGrantValue(e.target.value)} /></label><label>期限<input type="date" value={grantExpiry} onChange={e=>setGrantExpiry(e.target.value)} /></label><button disabled={busy}>追加</button></div></form></details>
   </article>;
 }
 
-function LotRow({lot,account,repository,busy,today}:{lot:RewardV2Account["lots"][number];account:RewardV2Account;repository:ReturnType<typeof useYutaiRewardLedgerV2>["repository"];busy:boolean;today:string}) {
+function LotRow({ownerId,lot,account,repository,busy,today}:{ownerId:string;lot:RewardV2Account["lots"][number];account:RewardV2Account;repository:ReturnType<typeof useYutaiRewardLedgerV2>["repository"];busy:boolean;today:string}) {
   const [value,setValue]=useState("");
   const expired=Boolean(lot.expires_on && lot.expires_on<today && lot.remaining_value>0);
   async function consume(e:FormEvent){e.preventDefault();if(!repository)return;const n=Number(value);if(!(n>0))return;const r=await repository.save({command_type:"consume_lot",target:{id:lot.id},payload:{value:n},expected_revision:lot.revision,note:"MiniTools: Lot指定で使用"});if(r)setValue("");}
   async function expire(){if(!repository)return;await repository.save({command_type:"expire_lot",target:{id:lot.id},payload:{},expected_revision:lot.revision,note:"MiniTools: Lot期限切れを失効確定"});}
-  return <li className={styles.lot}><strong>{lot.title}</strong><div className={styles.muted}>残 {valueText(lot.remaining_value,account.native_unit)} / 取得 {lot.granted_at?.slice(0,10) ?? "不明"} / 期限 {lot.expires_on ?? "なし"} / {coverageLabel(lot.coverage_state)}</div>{expired ? <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>void expire()}>期限切れを確定</button></div> : account.allocation_policy==="manual" && lot.remaining_value>0 ? <form className={styles.inline} onSubmit={consume}><label>このLotから<input type="number" min="0" max={lot.remaining_value} step={lot.track_mode==="amount"?"0.01":"1"} value={value} onChange={e=>setValue(e.target.value)} /></label><button disabled={busy}>使用</button></form> : null}</li>;
+  return <li className={styles.lot}><strong>{lot.title}</strong><div className={styles.muted}>残 {valueText(lot.remaining_value,account.native_unit)} / 取得 {lot.granted_at?.slice(0,10) ?? "不明"} / 期限 {lot.expires_on ?? "なし"} / {coverageLabel(lot.coverage_state)}</div>{expired ? <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>void expire()}>期限切れを確定</button></div> : account.allocation_policy==="manual" && lot.remaining_value>0 ? <form className={styles.inline} onSubmit={consume}><label>このLotから<input type="number" min="0" max={lot.remaining_value} step={lot.track_mode==="amount"?"0.01":"1"} value={value} onChange={e=>setValue(e.target.value)} /></label><button disabled={busy}>使用</button></form> : null}
+    {process.env.NEXT_PUBLIC_YUTAI_VOUCHER_SALE_UI_ENABLED === "true"
+      && account.status === "active" && !lot.archived_at
+      && account.benefit_kind === "voucher" && account.native_unit === "count" && lot.entitlement_id
+      && <VoucherSaleForm
+        ownerId={ownerId} rewardId={lot.id} rewardRevision={lot.revision} accountRevision={account.revision}
+        available={lot.remaining_value} busy={busy} reload={async () => {
+          if (!repository) return false;
+          await repository.load(today);
+          return repository.getSnapshot().status === "ready";
+        }}
+      />}
+  </li>;
 }
 
 function EntitlementCard({entitlement,repository,busy}:{entitlement:RewardV2Entitlement;repository:ReturnType<typeof useYutaiRewardLedgerV2>["repository"];busy:boolean}) {
