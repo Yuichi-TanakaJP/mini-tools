@@ -3,6 +3,7 @@ export type YutaiStockPriceQuote = {
   priceYen: number;
   priceDate: string;
   fetchedAt: string;
+  source?: string | null;
 };
 
 export type YutaiStockPriceSnapshot = {
@@ -20,6 +21,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPositiveFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+
+export function projectUnifiedYutaiPrices(
+  value: unknown, scopeMonth: string, allowedCodes: ReadonlySet<string>,
+) {
+  if (!isRecord(value) || value.schema_version !== 1 || !Array.isArray(value.records)
+    || value.record_count !== value.records.length || value.records.length > 10_000
+    || typeof value.generated_at !== "string" || !Number.isFinite(Date.parse(value.generated_at))
+    || typeof value.snapshot_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.snapshot_sha256)) {
+    return null;
+  }
+  const seen = new Set<string>();
+  const records = [];
+  let successCount = 0;
+  for (const row of value.records) {
+    if (!isRecord(row) || typeof row.code !== "string" || !/^[0-9][0-9A-Z]{3,4}$/.test(row.code)
+      || seen.has(row.code) || (row.source != null && typeof row.source !== "string")) return null;
+    seen.add(row.code);
+    if (!allowedCodes.has(row.code)) continue;
+    if (row.price_status === "available") {
+      if (!isPositiveFiniteNumber(row.price_jpy) || typeof row.trading_date !== "string"
+        || !/^\d{4}-\d{2}-\d{2}$/.test(row.trading_date)) return null;
+      successCount++;
+      records.push({
+        code: row.code, status: "ok", price: row.price_jpy, price_date: row.trading_date,
+        // Legacy field: use the snapshot timestamp; the original quote date is retained above.
+        fetched_at: value.generated_at, source: row.source ?? null,
+      });
+    } else {
+      if (row.price_status !== "not_verified" || row.price_jpy !== null || row.trading_date !== null) {
+        return null;
+      }
+      records.push({ code: row.code, status: "not_verified", price: null, price_date: null, source: null });
+    }
+  }
+  return {
+    schema_version: 1, generated_at: value.generated_at, scope_month: scopeMonth,
+    provider: "market-info-unified", snapshot_sha256: value.snapshot_sha256,
+    record_count: records.length, success_count: successCount, records,
+  };
 }
 
 export function parseYutaiStockPriceSnapshot(
@@ -67,6 +109,7 @@ export function parseYutaiStockPriceSnapshot(
       priceYen: record.price,
       priceDate: record.price_date,
       fetchedAt: record.fetched_at,
+      ...(typeof record.source === "string" ? { source: record.source } : {}),
     });
   }
 

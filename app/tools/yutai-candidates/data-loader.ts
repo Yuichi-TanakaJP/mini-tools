@@ -186,6 +186,25 @@ async function loadSbiCreditData(selectedMonthId: string): Promise<SbiCreditData
 // yutai-candidates 側の月別表示（loadMonthlyYutaiPageData）は従来どおりで変更しない。
 export const ALL_MONTHS_ID = "all";
 
+export async function loadVisibleYutaiPriceCodes(scope: string): Promise<Set<string> | null> {
+  if (scope !== ALL_MONTHS_ID) {
+    const data = await loadMonthlyYutaiMonthData(scope);
+    return data ? new Set(data.records.map((record) => record.code)) : null;
+  }
+
+  const manifest = await loadMonthlyYutaiManifest();
+  if (!manifest) return null;
+  const newest = new Map<number, string>();
+  for (const month of manifest.months) {
+    const id = `${month.year}-${String(month.month).padStart(2, "0")}`;
+    const prior = newest.get(month.month);
+    if (!prior || id > prior) newest.set(month.month, id);
+  }
+  const months = await Promise.all([...newest.values()].map(loadMonthlyYutaiMonthData));
+  if (months.every((month) => month === null)) return null;
+  return new Set(months.flatMap((month) => month?.records.map((record) => record.code) ?? []));
+}
+
 export async function loadMonthlyYutaiAllMonthsPageData(): Promise<MonthlyYutaiPageData> {
   const { year, month } = getJstToday();
   const currentMonthId = `${year}-${String(month).padStart(2, "0")}`;

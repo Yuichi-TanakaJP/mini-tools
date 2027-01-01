@@ -460,7 +460,8 @@ function DashboardView({
 
     async function loadStockPrices() {
       try {
-        const response = await fetch(`/api/yutai/stock-prices?month=${stockPriceScopeMonth}`, {
+        const params = new URLSearchParams({ month: stockPriceScopeMonth, scope: data.selectedMonthId });
+        const response = await fetch(`/api/yutai/stock-prices?${params}`, {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -492,7 +493,7 @@ function DashboardView({
       clearTimeout(refreshTimer);
       controller.abort();
     };
-  }, [stockPriceScopeMonth]);
+  }, [stockPriceScopeMonth, data.selectedMonthId]);
 
   useEffect(() => {
     // hydrated 前は空 Set を保存しない

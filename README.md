@@ -94,16 +94,17 @@ npm run dev
     - `app/tools/yutai-candidates/data-loader.ts`
     - `app/tools/earnings-calendar/data-loader.ts`
     - `lib/jpx-market-closed.ts`
-- `MARKET_INFO_API_YUTAI_STOCK_PRICES_TOKEN`
-  - 優待ダッシュボードのPrivate株価API・公式条件APIを呼ぶサーバー間Bearer token
-  - `/api/yutai/stock-prices`と`/api/yutai/launch-display`だけがサーバー側で参照する
+- `MARKET_INFO_API_STOCK_PRICES_TOKEN`（優待株価の銘柄別統合API用）
+- `MARKET_INFO_API_YUTAI_STOCK_PRICES_TOKEN`（既存の優待公式条件用）
+  - `/api/yutai/launch-display` が既存の公式条件APIを呼ぶサーバー間Bearer token
   - `NEXT_PUBLIC_`を付けず、ブラウザーコード・HTML・ログへ渡さない
 
 Vercel では次の env を設定しておく運用を推奨します。
 
 - `NEXT_PUBLIC_SITE_URL`
 - `MARKET_INFO_API_BASE_URL`
-- `MARKET_INFO_API_YUTAI_STOCK_PRICES_TOKEN`（優待株価・公式条件を使う場合）
+- `MARKET_INFO_API_STOCK_PRICES_TOKEN`（優待株価を使う場合）
+- `MARKET_INFO_API_YUTAI_STOCK_PRICES_TOKEN`（優待公式条件を使う場合）
 - `NEXT_PUBLIC_GA_ID`（GA を使う場合のみ）
 
 これらは公開 URL や公開 ID 用であり、アクセスキーや secret のような機密情報は含めません。
