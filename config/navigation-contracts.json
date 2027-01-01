@@ -1972,7 +1972,7 @@
         },
         {
           "kind": "client-request",
-          "signature": "fetch(`/api/yutai/stock-prices?month=${stockPriceScopeMonth}`, {\n    cache: \"no-store\",\n    signal: controller.signal,\n})"
+          "signature": "fetch(`/api/yutai/stock-prices?${params}`, {\n    cache: \"no-store\",\n    signal: controller.signal,\n})"
         },
         {
           "kind": "native-link",

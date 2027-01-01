@@ -1,9 +1,13 @@
 import { cookies } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPremiumSessionValue } from "@/lib/premium-auth";
+import { loadVisibleYutaiPriceCodes } from "@/app/tools/yutai-candidates/data-loader";
 import { GET } from "../route";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
+vi.mock("@/app/tools/yutai-candidates/data-loader", () => ({
+  ALL_MONTHS_ID: "all", loadVisibleYutaiPriceCodes: vi.fn(),
+}));
 
 const mockedCookies = vi.mocked(cookies);
 
@@ -20,6 +24,7 @@ function setSession(value?: string) {
 describe("GET /api/yutai/stock-prices", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(loadVisibleYutaiPriceCodes).mockResolvedValue(new Set(["1000", "1001"]));
     process.env.PREMIUM_ACCESS_SECRET = "test-premium-secret";
     process.env.MARKET_INFO_API_BASE_URL = "https://market.example.com";
     process.env.MARKET_INFO_API_STOCK_PRICES_TOKEN = "server-only-token";
@@ -62,8 +67,10 @@ describe("GET /api/yutai/stock-prices", () => {
       schema_version: 1,
       generated_at: "2026-07-20T06:05:04+00:00",
       snapshot_sha256: "a".repeat(64),
-      record_count: 2,
+      record_count: 3,
       records: [
+        { code: "1002", price_status: "available", price_jpy: 999,
+          trading_date: "2026-07-17", source: "out-of-scope" },
         { code: "1000", price_status: "available", price_jpy: 100.5,
           trading_date: "2026-07-17", source: "stock-prices/daily/2026-07-17.json#revision=2" },
         { code: "1001", price_status: "not_verified", price_jpy: null, trading_date: null, source: null },
@@ -91,6 +98,7 @@ describe("GET /api/yutai/stock-prices", () => {
       ],
     });
     expect(fetchMock).toHaveBeenCalledOnce();
+    expect(loadVisibleYutaiPriceCodes).toHaveBeenCalledWith("2026-07");
     const [url, options] = fetchMock.mock.calls[0];
     expect(url).toBe("https://market.example.com/stock-prices/by-code/latest");
     expect(options).toMatchObject({

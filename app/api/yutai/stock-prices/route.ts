@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getApiBaseUrl } from "@/lib/market-api";
 import { PREMIUM_COOKIE_NAME, verifyPremiumSession } from "@/lib/premium-auth";
+import { ALL_MONTHS_ID, loadVisibleYutaiPriceCodes } from "@/app/tools/yutai-candidates/data-loader";
 import { projectUnifiedYutaiPrices } from "@/app/tools/yutai-dashboard/stock-prices";
 
 export const runtime = "nodejs";
@@ -67,11 +68,17 @@ export async function GET(request: Request) {
 
   try {
     const payload: unknown = await upstream.json();
-    const requestedMonth = new URL(request.url).searchParams.get("month");
-    if (!requestedMonth || !/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)) {
+    const params = new URL(request.url).searchParams;
+    const requestedMonth = params.get("month");
+    const scope = params.get("scope") ?? requestedMonth;
+    const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
+    if (!requestedMonth || !monthPattern.test(requestedMonth)
+      || !scope || (scope !== ALL_MONTHS_ID && !monthPattern.test(scope))) {
       return json({ error: "対象月はYYYY-MMで指定してください。" }, 400);
     }
-    const snapshot = projectUnifiedYutaiPrices(payload, requestedMonth);
+    const allowedCodes = await loadVisibleYutaiPriceCodes(scope);
+    if (!allowedCodes) return json({ error: "優待候補データがまだありません。" }, 404);
+    const snapshot = projectUnifiedYutaiPrices(payload, requestedMonth, allowedCodes);
     if (!snapshot) return json({ error: "優待株価APIの応答形式が不正です。" }, 502);
     return json(snapshot);
   } catch {

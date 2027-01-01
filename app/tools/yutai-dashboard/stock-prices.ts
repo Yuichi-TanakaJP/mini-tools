@@ -24,7 +24,9 @@ function isPositiveFiniteNumber(value: unknown): value is number {
 }
 
 
-export function projectUnifiedYutaiPrices(value: unknown, scopeMonth: string) {
+export function projectUnifiedYutaiPrices(
+  value: unknown, scopeMonth: string, allowedCodes: ReadonlySet<string>,
+) {
   if (!isRecord(value) || value.schema_version !== 1 || !Array.isArray(value.records)
     || value.record_count !== value.records.length || value.records.length > 10_000
     || typeof value.generated_at !== "string" || !Number.isFinite(Date.parse(value.generated_at))
@@ -38,6 +40,7 @@ export function projectUnifiedYutaiPrices(value: unknown, scopeMonth: string) {
     if (!isRecord(row) || typeof row.code !== "string" || !/^[0-9][0-9A-Z]{3,4}$/.test(row.code)
       || seen.has(row.code) || (row.source != null && typeof row.source !== "string")) return null;
     seen.add(row.code);
+    if (!allowedCodes.has(row.code)) continue;
     if (row.price_status === "available") {
       if (!isPositiveFiniteNumber(row.price_jpy) || typeof row.trading_date !== "string"
         || !/^\d{4}-\d{2}-\d{2}$/.test(row.trading_date)) return null;
