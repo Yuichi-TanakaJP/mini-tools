@@ -22,13 +22,13 @@ describe("GET /api/yutai/stock-prices", () => {
     vi.resetAllMocks();
     process.env.PREMIUM_ACCESS_SECRET = "test-premium-secret";
     process.env.MARKET_INFO_API_BASE_URL = "https://market.example.com";
-    process.env.MARKET_INFO_API_YUTAI_STOCK_PRICES_TOKEN = "server-only-token";
+    process.env.MARKET_INFO_API_STOCK_PRICES_TOKEN = "server-only-token";
   });
 
   afterEach(() => {
     delete process.env.PREMIUM_ACCESS_SECRET;
     delete process.env.MARKET_INFO_API_BASE_URL;
-    delete process.env.MARKET_INFO_API_YUTAI_STOCK_PRICES_TOKEN;
+    delete process.env.MARKET_INFO_API_STOCK_PRICES_TOKEN;
     vi.unstubAllGlobals();
   });
 
@@ -46,7 +46,7 @@ describe("GET /api/yutai/stock-prices", () => {
 
   it("サーバー間token未設定では上流を呼ばず503を返す", async () => {
     setSession(createPremiumSessionValue());
-    delete process.env.MARKET_INFO_API_YUTAI_STOCK_PRICES_TOKEN;
+    delete process.env.MARKET_INFO_API_STOCK_PRICES_TOKEN;
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
@@ -60,22 +60,13 @@ describe("GET /api/yutai/stock-prices", () => {
     setSession(createPremiumSessionValue());
     const payload = {
       schema_version: 1,
-      scope_month: "2026-07",
       generated_at: "2026-07-20T06:05:04+00:00",
-      provider: "yahoo_finance_chart",
-      source_batch_dates: ["2026-07-20"],
-      record_count: 1,
-      success_count: 1,
+      snapshot_sha256: "a".repeat(64),
+      record_count: 2,
       records: [
-        {
-          code: "1000",
-          target_months: ["2026-07"],
-          status: "ok",
-          price: 100.5,
-          price_date: "2026-07-17",
-          fetched_at: "2026-07-20T05:50:00+00:00",
-          error_code: null,
-        },
+        { code: "1000", price_status: "available", price_jpy: 100.5,
+          trading_date: "2026-07-17", source: "stock-prices/daily/2026-07-17.json#revision=2" },
+        { code: "1001", price_status: "not_verified", price_jpy: null, trading_date: null, source: null },
       ],
     };
     const fetchMock = vi.fn().mockResolvedValue(
@@ -91,27 +82,32 @@ describe("GET /api/yutai/stock-prices", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("vary")).toBe("Cookie");
-    await expect(response.json()).resolves.toEqual(payload);
+    await expect(response.json()).resolves.toMatchObject({
+      scope_month: "2026-07", snapshot_sha256: "a".repeat(64), success_count: 1,
+      records: [
+        { code: "1000", price_date: "2026-07-17", price: 100.5,
+          source: "stock-prices/daily/2026-07-17.json#revision=2" },
+        { code: "1001", status: "not_verified", price: null },
+      ],
+    });
     expect(fetchMock).toHaveBeenCalledOnce();
     const [url, options] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://market.example.com/yutai/stock-prices/latest");
+    expect(url).toBe("https://market.example.com/stock-prices/by-code/latest");
     expect(options).toMatchObject({
       headers: { Authorization: "Bearer server-only-token" },
       cache: "no-store",
     });
   });
 
-  it("要求月とpayloadのscope_monthが違う場合はキャッシュしない", async () => {
+  it("権利月をレスポンス形式に保持し統合株価をキャッシュしない", async () => {
     setSession(createPremiumSessionValue());
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response(JSON.stringify({
         schema_version: 1,
-        scope_month: "2026-06",
         generated_at: "2026-07-01T00:00:00+00:00",
-        provider: "yahoo_finance_chart",
+        snapshot_sha256: "a".repeat(64),
         record_count: 0,
-        success_count: 0,
         records: [],
       }))),
     );
